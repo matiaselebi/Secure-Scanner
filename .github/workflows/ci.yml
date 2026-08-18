@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Las dos que importan: la de Debian estable y la actual.
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest tests/ -q
+
+      # Que los tests pasen no garantiza que el escaneo ARRANQUE. Y hay algo
+      # más importante que comprobar acá: que la guarda del rango funcione en
+      # el binario de verdad y no solo en un test unitario.
+      - name: Comprobar que se niega a escanear una red que no es privada
+        run: |
+          python - <<'EOF'
+          import pathlib
+          p = pathlib.Path('config/config.yaml')
+          p.write_text(p.read_text().replace('rango: ""', 'rango: "8.8.8.0/24"'))
+          EOF
+          if python scripts/escanear.py --probar; then
+            echo "FALLA: aceptó escanear un rango público"
+            exit 1
+          fi
+          echo "bien: se negó a escanear un rango que no es privado"
+
+      - name: Comprobar que sí acepta una red privada
+        run: |
+          python - <<'EOF'
+          import pathlib
+          p = pathlib.Path('config/config.yaml')
+          p.write_text(p.read_text().replace('rango: "8.8.8.0/24"', 'rango: "192.168.1.0/24"'))
+          EOF
+          python scripts/escanear.py --probar
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest tests/ -q

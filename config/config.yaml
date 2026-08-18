@@ -1,0 +1,81 @@
+# Secure-Scanner: qué hay conectado en tu red, y desde cuándo.
+#
+# El inventario es el producto, no el escaneo. Un escaneo te dice quién está
+# ahora; el inventario te dice desde cuándo, que es lo que contesta la única
+# pregunta que importa: ¿esto estuvo siempre o apareció hoy?
+
+red:
+  # QUÉ SE ESCANEA. Es la clave más delicada de toda la suite.
+  #
+  # Vacío = se detecta de las interfaces de esta máquina. Lo detectado pasa
+  # por el MISMO filtro que lo escrito a mano, no es una excepción.
+  #
+  # Solo se aceptan redes privadas (10.x, 172.16-31.x, 192.168.x). Cualquier
+  # otra cosa se rechaza con el motivo: escanear tu red es normal, escanear la
+  # de otro no lo es, y no hace falta mala intención para hacerlo, alcanza con
+  # un typo y una herramienta que obedece sin preguntar.
+  #
+  #   rango: "192.168.1.0/24"
+  rango: ""
+
+  # Prefijo más chico aceptado. /22 son 1024 direcciones, más que cualquier
+  # casa. Un /8 son dieciséis millones: eso no es escanear tu red, es otra
+  # cosa. Bajarlo es una decisión consciente y por eso está acá a la vista.
+  prefijo_minimo: 22
+
+  # arp-scan necesita root (manda paquetes crudos) y puede no estar instalado.
+  # Con esto en true, si no se puede usar se lee la tabla ARP del sistema.
+  #
+  # OJO: NO es lo mismo. La tabla ARP solo tiene los equipos con los que esta
+  # máquina habló hace poco, así que un equipo prendido y callado no aparece.
+  # Se avisa siempre en el panel cuando el resultado salió de ahí.
+  permitir_degradado: true
+
+  # Resolver el nombre de cada equipo por DNS inverso. Es barato, pero cada
+  # consulta queda en el historial de tu resolutor, así que se puede apagar.
+  resolver_nombres: true
+
+escaneo:
+  minutos_entre_escaneos: 15
+  escanear_al_arrancar: true
+
+base:
+  ruta: "data/inventario.db"
+
+dashboard:
+  host: "127.0.0.1"
+  # 8894: 8888/8889 SecureProxy, 8890 SecureDNS, 8891 SecureVPN,
+  # 8892 SecureHIPS, 8893 Secure-Intel, 8899 SecureCenter.
+  port: 8894
+
+# Fase 3: qué corre en cada equipo. Nmap abajo, con la correa corta.
+#
+# Esto corre PROGRAMADO, sin nadie mirando, contra equipos que pueden ser
+# frágiles: hay impresoras que se cuelgan y cámaras IP que se reinician ante
+# un barrido rápido. Por eso los valores de fábrica son lentos a propósito.
+puertos:
+  habilitado: true
+
+  # El perfil elige un NOMBRE de una lista cerrada que vive en el código
+  # (src/securescanner/nmap.py). Acá NO se escriben argumentos de nmap: es la
+  # regla de siempre, nada se ejecuta desde un campo de texto libre.
+  #
+  #   "suave"        -> -T2, los 1000 puertos comunes, versión suave. El de
+  #                     fábrica. Tarda y no importa: nadie lo está esperando.
+  #   "normal"       -> -T3 y detección de versión completa. Más rápido y más
+  #                     ruidoso.
+  #   "solo_puertos" -> mira si está abierto y no pregunta qué hay. Es lo
+  #                     menos invasivo que existe; para equipos delicados.
+  #
+  # Nunca se usan -A ni --script: son la parte de nmap que de verdad puede
+  # romper algo, y no se pueden habilitar desde acá.
+  perfil: "suave"
+
+  # De a cuántos equipos por vuelta. Mil puertos con -T2 tarda minutos por
+  # equipo, así que veinte equipos de una serían una hora de red ocupada.
+  equipos_por_vuelta: 5
+  # Cada cuánto se le vuelven a mirar los puertos al mismo equipo.
+  horas_entre_escaneos: 24
+  # Solo se escanean equipos vistos hace poco: mirarle los puertos a uno que
+  # no está en la red es esperar el timeout de nmap contra una IP muerta.
+  horas_de_actividad: 2
